@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Laboratório Gemini Nano (Offline)</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 30px; max-width: 600px; margin: auto; background-color: #f9f9f9;}
+        textarea { width: 100%; height: 120px; padding: 10px; margin-bottom: 15px; border-radius: 8px; border: 1px solid #ccc; font-size: 16px; }
+        button { padding: 12px 24px; background-color: #0056b3; color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 16px; }
+        button:hover { background-color: #004494; }
+        #resultado { margin-top: 25px; padding: 20px; background: white; border-radius: 8px; border: 1px solid #ddd; min-height: 80px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+        .status { font-size: 14px; color: #666; margin-top: 10px; }
+    </style>
+</head>
+<body>
+    <h2>🤖 Teste Gemini Nano Local</h2>
+    <p>Desconecte-se da internet para provar que funciona 100% offline!</p>
+    
+    <textarea id="prompt" placeholder="Digite seu teste de correção gramatical em português aqui..."></textarea>
+    <br>
+    <button id="btn-enviar">Processar Texto</button>
+    
+    <div class="status" id="status-texto">Aguardando comando...</div>
+    <div id="resultado">O resultado aparecerá aqui...</div>
+
+    <script>
+        document.getElementById('btn-enviar').addEventListener('click', async () => {
+    const promptTexto = document.getElementById('prompt').value;
+    const divResultado = document.getElementById('resultado');
+    const divStatus = document.getElementById('status-texto');
+    
+    if (!promptTexto.trim()) return;
+
+    divStatus.innerHTML = "<em>Iniciando IA...</em>";
+    divResultado.innerHTML = "";
+
+    try {
+        // 1. A NOVA VALIDAÇÃO: Verifica se a classe global LanguageModel existe
+        if (!('LanguageModel' in self)) {
+            throw new Error("A API LanguageModel não existe neste navegador. Verifique a flag de Prompt API.");
+        }
+
+        // 2. Verifica a disponibilidade do Gemini Nano
+        const status = await LanguageModel.availability();
+        
+        if (status === "unavailable") {
+            throw new Error("O hardware ou o Chrome bloqueou a execução (verifique RAM, garanta pelo menos 22GB livres no disco, ou veja se o 'BypassPerfRequirement' está ativo).");
+        }
+
+        let sessao;
+
+        // 3. O modelo precisa ser baixado (novos status: 'downloadable' ou 'downloading')
+        if (status === "downloadable" || status === "downloading") {
+            divStatus.innerHTML = "<em>Iniciando ou aguardando o download do modelo (Pode ter cerca de 2GB, aguarde pacientemente)...</em>";
+            
+            sessao = await LanguageModel.create({
+                monitor(m) {
+                    m.addEventListener('downloadprogress', e => {
+                        const porcentagem = Math.round((e.loaded / e.total) * 100);
+                        divStatus.innerHTML = `<strong>Baixando o modelo nativo para o seu PC: ${porcentagem}% concluído...</strong>`;
+                    });
+                }
+            });
+        } else {
+            // O status é "available" (modelo já instalado e pronto)
+            divStatus.innerHTML = "<em>Modelo já instalado! Criando sessão...</em>";
+            sessao = await LanguageModel.create();
+        }
+
+        // 4. Envia o texto para a IA local
+        divStatus.innerHTML = "<em>Processando a correção localmente (via CPU/GPU do seu computador)...</em>";
+        
+        const instrucao = `Aja como um corretor ortográfico. Corrija os erros gramaticais da seguinte frase em português do Brasil e retorne apenas o texto corrigido: "${promptTexto}"`;
+        
+        const resposta = await sessao.prompt(instrucao);
+
+        // 5. Exibe o resultado
+        divResultado.innerHTML = `<strong>Correção Sugerida:</strong><br><br>${resposta}`;
+        divStatus.innerHTML = "Concluído.";
+
+        // Sempre destrua a sessão para limpar a memória RAM
+        sessao.destroy();
+
+    } catch (erro) {
+        console.error("Erro detalhado:", erro);
+        divStatus.innerHTML = "A execução falhou.";
+        divResultado.innerHTML = `<span style="color: red;"><strong>Erro:</strong> ${erro.message}</span>`;
+    }
+});
+    </script>
+</body>
+</html>
